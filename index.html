@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa Estratégico V4 — Revisão 100 Dias</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black: #050505;
+    --dark-gray: #1E2124;
+    --white: #FFFFFF;
+    --primary-start: #560303;
+    --primary-end: #FB2E0A;
+    --piso: #FB2E0A;
+    --parcial: #facc15;
+    --meta: #4ade80;
+    --font: 'IBM Plex Sans', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --nav-h: 48px;
+    /* spreadsheet palette */
+    --grid: rgba(255,255,255,0.10);
+    --grid-strong: rgba(255,255,255,0.16);
+    --row-even: rgba(255,255,255,0.03);
+    --row-odd: transparent;
+    --obj-bg: rgba(251,46,10,0.08);
+    --obj-border-left: var(--primary-end);
+    --thead-bg: #161819;
+    --cell-hover: rgba(255,255,255,0.06);
+    --metric-piso-bg: rgba(251,46,10,0.06);
+    --metric-parcial-bg: rgba(250,204,21,0.05);
+    --metric-meta-bg: rgba(74,222,128,0.06);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    font-family: var(--font);
+    background: var(--black);
+    color: var(--white);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2rem; height: var(--nav-h);
+    background: rgba(5,5,5,0.94);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .nav-logo {
+    font-size: 13px; font-weight: 600;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    background: linear-gradient(90deg, var(--primary-end), #FF6B47);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .nav-tabs { display: flex; }
+  .nav-tab {
+    font-family: var(--font); font-size: 11px; font-weight: 500;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+    padding: 0 1.4rem; height: var(--nav-h);
+    display: flex; align-items: center;
+    cursor: pointer; border: none; background: none;
+    white-space: nowrap; position: relative; transition: color 0.2s;
+  }
+  .nav-tab::after {
+    content: ''; position: absolute;
+    bottom: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--primary-start), var(--primary-end));
+    transform: scaleX(0); transition: transform 0.2s; transform-origin: left;
+  }
+  .nav-tab.active { color: var(--white); }
+  .nav-tab.active::after { transform: scaleX(1); }
+  .nav-tab:hover { color: rgba(255,255,255,0.75); }
+  .nav-right { display: flex; align-items: center; gap: 1rem; }
+  .nav-counter {
+    font-family: var(--font-mono); font-size: 11px;
+    color: rgba(255,255,255,0.35); letter-spacing: 0.05em;
+  }
+  .play-toggle {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.7); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+  }
+  .play-toggle:hover { background: rgba(255,255,255,0.12); }
+  .play-toggle svg { width: 11px; height: 11px; }
+
+  /* ── PROGRESS BAR ── */
+  .progress-bar {
+    position: fixed; top: var(--nav-h); left: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--primary-start), var(--primary-end));
+    width: 0%; z-index: 99; transition: width 0.1s linear;
+  }
+
+  /* ── SLIDES ── */
+  .slides-wrapper { position: fixed; top: var(--nav-h); left: 0; right: 0; bottom: 0; }
+  .slide {
+    position: absolute; inset: 0; overflow: hidden;
+    opacity: 0; pointer-events: none; transition: opacity 0.5s ease;
+    background: var(--black);
+  }
+  .slide.active { opacity: 1; pointer-events: all; }
+
+  .slide-inner {
+    height: 100%;
+    padding: 1rem 2rem 0.75rem;
+    max-width: 1800px; margin: 0 auto;
+    display: flex; flex-direction: column;
+  }
+
+  /* ── HEADER ── */
+  .slide-header {
+    display: flex; align-items: baseline; gap: 1.25rem;
+    margin-bottom: 0.6rem; flex-shrink: 0;
+  }
+  .label {
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--primary-end);
+  }
+  .slide-title {
+    font-size: 26px; font-weight: 700; line-height: 1; letter-spacing: -0.02em;
+  }
+  .slide-title em {
+    font-style: normal; font-weight: 400;
+    color: rgba(255,255,255,0.4); margin-left: 0.5rem; font-size: 22px;
+  }
+
+  /* ── SUMMARY STRIP ── */
+  .summary-strip {
+    display: flex; gap: 0;
+    border: 1px solid var(--grid-strong);
+    border-radius: 3px; overflow: hidden;
+    margin-bottom: 0.6rem; flex-shrink: 0;
+  }
+  .summary-item {
+    background: var(--dark-gray);
+    padding: 0.45rem 1.25rem; flex: 1;
+    border-right: 1px solid var(--grid-strong);
+  }
+  .summary-item:last-child { border-right: none; }
+  .summary-label {
+    font-size: 9px; font-weight: 600;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(255,255,255,0.4); margin-bottom: 0.1rem;
+  }
+  .summary-value {
+    font-family: var(--font-mono);
+    font-size: 20px; font-weight: 700; line-height: 1;
+    background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+
+  /* ══════════════════════════════════════════
+     SPREADSHEET TABLE
+     ══════════════════════════════════════════ */
+  .main-table-wrap {
+    flex: 1; min-height: 0;
+    border: 1px solid var(--grid-strong);
+    border-radius: 4px; overflow: hidden;
+  }
+
+  .main-table {
+    width: 100%; border-collapse: collapse; table-layout: fixed;
+  }
+
+  /* column sizing */
+  .main-table .col-num   { width: 3.2%; }
+  .main-table .col-kr    { width: 27%; }
+  .main-table .col-scope { width: 9%; }
+  .main-table .col-dri   { width: 12%; }
+  .main-table .col-piso  { width: 12%; }
+  .main-table .col-parc  { width: 12%; }
+  .main-table .col-meta  { width: 12%; }
+
+  /* ── THEAD ── */
+  .main-table thead { position: sticky; top: 0; z-index: 2; }
+  .main-table thead tr { background: var(--thead-bg); }
+  .main-table th {
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    font-size: 10.5px; font-weight: 700;
+    letter-spacing: 0.11em; text-transform: uppercase;
+    color: rgba(255,255,255,0.5);
+    border-bottom: 2px solid var(--grid-strong);
+    border-right: 1px solid var(--grid);
+    white-space: nowrap;
+  }
+  .main-table th:last-child { border-right: none; }
+  .main-table th.metric { text-align: center; }
+  .main-table th.col-piso-h  { background: var(--metric-piso-bg); }
+  .main-table th.col-parc-h  { background: var(--metric-parcial-bg); }
+  .main-table th.col-meta-h  { background: var(--metric-meta-bg); }
+
+  /* ── OBJECTIVE GROUP ROW ── */
+  .obj-row td {
+    padding: 0.4rem 0.75rem;
+    background: var(--obj-bg);
+    border-bottom: 1px solid var(--grid-strong);
+    border-right: 1px solid var(--grid);
+    font-weight: 600; font-size: 14px; color: var(--white);
+  }
+  .obj-row td:last-child { border-right: none; }
+  .obj-row td.obj-cell {
+    border-left: 3px solid var(--obj-border-left);
+    border-right: 1px solid var(--grid);
+  }
+
+  .obj-badge { display: inline-flex; align-items: center; gap: 0.65rem; }
+  .obj-badge-num {
+    font-family: var(--font-mono);
+    font-size: 15px; font-weight: 700;
+    background: linear-gradient(135deg, var(--primary-start), var(--primary-end));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    min-width: 20px; text-align: center;
+  }
+  .obj-badge-num.corp {
+    background: rgba(255,255,255,0.85);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .obj-badge-title { font-size: 13.5px; font-weight: 600; }
+  .obj-badge-count {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 500;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: rgba(255,255,255,0.35);
+    padding: 1px 7px; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px; margin-left: 0.35rem;
+  }
+
+  /* ── DATA ROWS ── */
+  .kr-row td {
+    padding: 0.35rem 0.75rem;
+    border-bottom: 1px solid var(--grid);
+    border-right: 1px solid var(--grid);
+    font-size: 13.5px; color: rgba(255,255,255,0.82);
+    transition: background 0.15s;
+  }
+  .kr-row td:last-child { border-right: none; }
+
+  /* zebra striping */
+  .kr-row.row-even td { background: var(--row-even); }
+  .kr-row.row-odd td  { background: var(--row-odd); }
+  .kr-row:hover td    { background: var(--cell-hover) !important; }
+
+  /* left index column */
+  .kr-row td.row-idx {
+    font-family: var(--font-mono); font-size: 11px;
+    color: rgba(255,255,255,0.25); text-align: center;
+    border-left: 3px solid transparent;
+    padding: 0.35rem 0.25rem;
+  }
+
+  .kr-row td.kr-name { font-weight: 500; color: var(--white); }
+  .kr-row td.scope   { font-family: var(--font-mono); font-size: 12px; color: rgba(255,255,255,0.45); }
+  .kr-row td.dri     { font-size: 13px; color: rgba(255,255,255,0.5); }
+
+  /* metric cells — tinted backgrounds + color */
+  .kr-row td.metric {
+    text-align: center; font-family: var(--font-mono);
+    font-weight: 600; font-size: 14px; white-space: nowrap;
+  }
+  .kr-row td.piso    { color: var(--piso); background-color: var(--metric-piso-bg) !important; }
+  .kr-row td.parcial { color: var(--parcial); background-color: var(--metric-parcial-bg) !important; }
+  .kr-row td.meta    { color: var(--meta); background-color: var(--metric-meta-bg) !important; }
+
+  /* hover overrides for tinted cols */
+  .kr-row:hover td.piso    { background-color: rgba(251,46,10,0.12) !important; }
+  .kr-row:hover td.parcial { background-color: rgba(250,204,21,0.10) !important; }
+  .kr-row:hover td.meta    { background-color: rgba(74,222,128,0.12) !important; }
+
+  /* objective group header metric columns get same tint */
+  .obj-row td.m-piso  { background: var(--metric-piso-bg) !important; }
+  .obj-row td.m-parc  { background: var(--metric-parcial-bg) !important; }
+  .obj-row td.m-meta  { background: var(--metric-meta-bg) !important; }
+
+  /* ── FOOTER ── */
+  .slide-footer {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 0.4rem; flex-shrink: 0;
+    font-family: var(--font-mono); font-size: 10px;
+    color: rgba(255,255,255,0.2); letter-spacing: 0.05em; text-transform: uppercase;
+  }
+  .legend { display: flex; align-items: center; gap: 1.25rem; }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+  .legend-dot { width: 7px; height: 7px; border-radius: 2px; }
+  .axivero-mark { display: flex; align-items: center; gap: 0.5rem; }
+  .axivero-mark::before {
+    content: ''; width: 20px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--primary-end));
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes metricPop {
+    0%   { opacity: 0; transform: scale(0.7); filter: blur(2px); }
+    100% { opacity: 1; transform: scale(1); filter: blur(0); }
+  }
+  @keyframes headerEnter {
+    from { opacity: 0; transform: translateX(-16px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes summaryPop {
+    0%   { opacity: 0; transform: translateY(6px) scale(0.96); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes objFlash {
+    0%   { opacity: 0; background-color: rgba(251,46,10,0.18); }
+    60%  { opacity: 1; background-color: rgba(251,46,10,0.18); }
+    100% { opacity: 1; background-color: var(--obj-bg); }
+  }
+
+  .slide .anim-row     { opacity: 0; }
+  .slide .anim-obj     { opacity: 0; }
+  .slide .anim-header  { opacity: 0; }
+  .slide .anim-summary { opacity: 0; }
+  .slide .anim-metric  { opacity: 0; }
+
+  .slide.active .anim-row     { animation: fadeSlideIn 0.3s ease forwards; }
+  .slide.active .anim-obj td  { animation: objFlash 0.5s ease forwards; }
+  .slide.active .anim-obj     { opacity: 1; }
+  .slide.active .anim-header  { animation: headerEnter 0.45s ease forwards; }
+  .slide.active .anim-summary { animation: summaryPop 0.4s ease forwards; }
+  .slide.active .anim-metric  { animation: metricPop 0.28s ease forwards; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">V4 · Mapa Estratégico</div>
+  <div class="nav-tabs" id="navTabs"></div>
+  <div class="nav-right">
+    <div class="nav-counter" id="slideCounter">1 / 2</div>
+    <button class="play-toggle" id="playToggle" title="Pausar / Retomar">
+      <svg id="playIcon" viewBox="0 0 12 12" fill="currentColor">
+        <rect x="2" y="2" width="2.5" height="8" rx="0.5"/>
+        <rect x="7.5" y="2" width="2.5" height="8" rx="0.5"/>
+      </svg>
+    </button>
+  </div>
+</nav>
+
+<div class="progress-bar" id="progressBar"></div>
+<div class="slides-wrapper" id="slidesWrapper"></div>
+
+<script>
+const slides = [
+  {
+    id: 'nivel-1',
+    label: 'KRs Nível 1',
+    krsLabel: 'KRs Nível 1',
+    title: 'Mapa Estratégico V4',
+    subtitle: 'Revisão 100 Dias',
+    summary: [
+      ['Objetivos', '4'],
+      ['Key Results', '13'],
+      ['Metas Corporativas', '3'],
+      ['Revisão', '28/Abr'],
+    ],
+    objectives: [
+      {
+        num: 'C', corp: true, title: 'Metas corporativas',
+        krs: [
+          ['NRR', 'V4', 'Dener Lippert', 'R$ 400.000', 'R$ 440.000', 'R$ 480.000'],
+          ['Receita Bruta', 'V4', 'Dener Lippert', 'R$ 200.000', 'R$ 230.000', 'R$ 260.000'],
+          ['Geração de caixa', 'V4', 'Dener Lippert', 'R$ 18.000', 'R$ 35.000', 'R$ 52.000'],
+        ]
+      },
+      {
+        num: '1', title: 'Expandir o NRR',
+        krs: [
+          ['NRR — V4mos.ai', 'V4mos.ai', 'Gui. Lippert', '45,2%', '55,2%', '65,2%'],
+          ['Clientes ativos no V4mos.ai', 'V4mos.ai', 'Gui. Lippert', '20%', '30%', '40%'],
+          ['MPA', 'V4', 'R. Nunes', '1,5', '2,0', '3,0'],
+        ]
+      },
+      {
+        num: '2', title: 'Aumentar receita desproporcional à mídia',
+        krs: [
+          ['Despesas com Mídia / Receita total', 'V4', 'Thomas Black', '34%', '30%', '26%'],
+          ['Não Ativação', 'V4', 'Vinicius Colli', '12%', '9%', '7%'],
+          ['Recebimento no mês', 'V4', 'Thomas Black', '35%', '45%', '50%'],
+        ]
+      },
+      {
+        num: '3', title: 'Realizar o turnaround de reputação da marca V4',
+        krs: [
+          ['NPS', 'V4', 'G. Figueiredo', '40', '50', '60'],
+          ['CSAT', 'V4', 'G. Figueiredo', '4,0', '4,5', '4,9'],
+          ['CSAT — Mkt Lab', 'V4', 'Gui. Lippert', '4,0', '4,5', '4,9'],
+        ]
+      },
+      {
+        num: '4', title: 'Aumentar a receita de value as a service',
+        krs: [
+          ['Receita variável STEP', 'V4', 'Vinicius Colli', 'R$ 6.000', 'R$ 7.500', 'R$ 9.000'],
+        ]
+      },
+    ]
+  },
+  {
+    id: 'nivel-2',
+    label: 'KRs Nível 2',
+    krsLabel: 'KRs Nível 2',
+    title: 'Mapa Estratégico V4',
+    subtitle: 'Revisão 100 Dias',
+    summary: [
+      ['Objetivos', '5'],
+      ['Key Results', '19'],
+      ['Frentes ativas', '6'],
+      ['Revisão', '28/Abr'],
+    ],
+    objectives: [
+      {
+        num: '1', title: 'Expandir o NRR',
+        krs: [
+          ['Receita de Renovação', 'V4', 'Arthur Silva', 'R$ 38.000', 'R$ 42.000', 'R$ 46.000'],
+          ['Receita de Expansão', 'V4', 'Arthur Silva', 'R$ 32.000', 'R$ 35.000', 'R$ 38.000'],
+          ['Receita de Reativação', 'V4', 'P. Fagundes', 'R$ 4.900', 'R$ 5.400', 'R$ 5.900'],
+          ['Receita Jet Skis', 'V4', 'Gui. Lippert', 'R$ 6.000', 'R$ 8.000', 'R$ 10.000'],
+        ]
+      },
+      {
+        num: '2', title: 'Aumentar receita desproporcional à mídia',
+        krs: [
+          ['Receita de Aquisição', 'V4', 'R. Nunes', 'R$ 52.000', 'R$ 57.000', 'R$ 62.000'],
+          ['MQL Aquisição', 'V4', 'Jordano', '114.000', '127.000', '140.000'],
+          ['GMV Score', 'V4', 'R. Nunes', '78.000', '87.000', '96.000'],
+          ['Ticket Médio', 'V4', 'R. Nunes', 'R$ 25', 'R$ 27', 'R$ 29'],
+          ['Receita Mídia Paralela', 'V4', 'Jordano', 'R$ 6.000', 'R$ 8.000', 'R$ 10.000'],
+        ]
+      },
+      {
+        num: '3', title: 'Realizar turnaround reputação marca V4',
+        krs: [
+          ['Nota Reclame Aqui', 'V4', 'Stefany M.', '8,0', '8,5', '9,0'],
+        ]
+      },
+      {
+        num: '5', title: 'Build the best partnership ever',
+        krs: [
+          ['Receita Franchising', 'V4', 'G. Figueiredo', 'R$ 12.000', 'R$ 13.000', 'R$ 14.000'],
+          ['Compliance Index', 'V4 Company', 'Brenda', '80', '100', '120'],
+          ['Índice de Qualidade', 'V4', 'Denise', '50%', '60%', '70%'],
+          ['Engagement Index', 'V4 Company', 'Jonathan B.', '7,6', '7,8', '8,0'],
+          ['Atingimento das Metas', 'V4 Company', '—', '14', '17', '20'],
+          ['Turnover Voluntário', 'V4', 'Jonathan B.', '43%', '41%', '38%'],
+          ['Certificados Entregues', 'Liga Vanguard', 'Jonathan B.', '11.000', '13.000', '15.000'],
+        ]
+      },
+      {
+        num: '6', title: 'Garantir conformidade Franquias aos horizontes',
+        krs: [
+          ['Aderência Investidas aos horizontes', 'V4 Company', 'Thomas Black', '80%', '95%', '110%'],
+          ['Aderência Unds. Franq. aos horizontes', 'V4', 'G. Figueiredo', '60%', '70%', '80%'],
+        ]
+      },
+    ]
+  }
+];
+
+function renderSlide(s) {
+  let globalIdx = 0;
+  let rowCounter = 0;
+
+  const tableRows = s.objectives.map(obj => {
+    const oDelay = globalIdx * 28;
+    globalIdx++;
+
+    // objective header row — spans #, KR, Scope, DRI cols; metric cols are separate for tinting
+    const objRow = `<tr class="obj-row anim-obj" style="animation-delay:${oDelay}ms">
+      <td class="obj-cell" colspan="4">
+        <span class="obj-badge">
+          <span class="obj-badge-num ${obj.corp?'corp':''}">${obj.num}</span>
+          <span class="obj-badge-title">${obj.title}</span>
+          <span class="obj-badge-count">${obj.krs.length} kr${obj.krs.length>1?'s':''}</span>
+        </span>
+      </td>
+      <td class="m-piso"></td>
+      <td class="m-parc"></td>
+      <td class="m-meta"></td>
+    </tr>`;
+
+    const krs = obj.krs.map((kr, ki) => {
+      const d = globalIdx * 28;
+      globalIdx++;
+      rowCounter++;
+      const parity = rowCounter % 2 === 0 ? 'row-even' : 'row-odd';
+      return `<tr class="kr-row ${parity} anim-row" style="animation-delay:${d}ms">
+        <td class="row-idx">${rowCounter}</td>
+        <td class="kr-name">${kr[0]}</td>
+        <td class="scope">${kr[1]}</td>
+        <td class="dri">${kr[2]}</td>
+        <td class="metric piso anim-metric" style="animation-delay:${d+160}ms">${kr[3]}</td>
+        <td class="metric parcial anim-metric" style="animation-delay:${d+240}ms">${kr[4]}</td>
+        <td class="metric meta anim-metric" style="animation-delay:${d+320}ms">${kr[5]}</td>
+      </tr>`;
+    });
+
+    return objRow + krs.join('');
+  }).join('');
+
+  return `
+    <div class="slide-inner">
+      <div class="slide-header anim-header" style="animation-delay:0ms">
+        <div class="label">${s.krsLabel}</div>
+        <div class="slide-title">${s.title}<em>${s.subtitle}</em></div>
+      </div>
+      <div class="summary-strip">
+        ${s.summary.map(([l,v],i) => `
+          <div class="summary-item anim-summary" style="animation-delay:${60+i*50}ms">
+            <div class="summary-label">${l}</div>
+            <div class="summary-value">${v}</div>
+          </div>`).join('')}
+      </div>
+      <div class="main-table-wrap">
+        <table class="main-table">
+          <colgroup>
+            <col class="col-num"><col class="col-kr"><col class="col-scope"><col class="col-dri">
+            <col class="col-piso"><col class="col-parc"><col class="col-meta">
+          </colgroup>
+          <thead><tr>
+            <th>#</th>
+            <th>Key Result</th>
+            <th>Escopo</th>
+            <th>DRI</th>
+            <th class="metric col-piso-h">Piso</th>
+            <th class="metric col-parc-h">Parcial</th>
+            <th class="metric col-meta-h">Meta</th>
+          </tr></thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      </div>
+      <div class="slide-footer">
+        <div class="legend">
+          <div class="legend-item"><span class="legend-dot" style="background:var(--piso)"></span>Piso</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--parcial)"></span>Parcial</div>
+          <div class="legend-item"><span class="legend-dot" style="background:var(--meta)"></span>Meta</div>
+        </div>
+        <div class="axivero-mark">Axivero</div>
+      </div>
+    </div>`;
+}
+
+// ── DOM ──
+const navTabs = document.getElementById('navTabs');
+const slidesWrapper = document.getElementById('slidesWrapper');
+const slideCounter = document.getElementById('slideCounter');
+const progressBar = document.getElementById('progressBar');
+const playToggle = document.getElementById('playToggle');
+const playIcon = document.getElementById('playIcon');
+
+slides.forEach((s, i) => {
+  const tab = document.createElement('button');
+  tab.className = 'nav-tab' + (i===0?' active':'');
+  tab.textContent = s.label;
+  tab.onclick = () => goTo(i);
+  navTabs.appendChild(tab);
+
+  const div = document.createElement('div');
+  div.className = 'slide' + (i===0?' active':'');
+  div.innerHTML = renderSlide(s);
+  slidesWrapper.appendChild(div);
+});
+
+let current = 0;
+const SLIDE_DURATION = 90_000;
+let isPlaying = true;
+let progressStart = Date.now();
+let progressTimer = null;
+
+const ICON_PAUSE = '<rect x="2" y="2" width="2.5" height="8" rx="0.5"/><rect x="7.5" y="2" width="2.5" height="8" rx="0.5"/>';
+const ICON_PLAY  = '<polygon points="2.5,1.5 10.5,6 2.5,10.5"/>';
+
+function resetAnimations(el) {
+  el.querySelectorAll('.anim-row,.anim-obj,.anim-header,.anim-summary,.anim-metric').forEach(n => {
+    n.style.animation = 'none'; n.offsetHeight; n.style.animation = '';
+  });
+}
+
+function startProgress() {
+  progressStart = Date.now();
+  if (progressTimer) clearInterval(progressTimer);
+  progressTimer = setInterval(() => {
+    if (!isPlaying) return;
+    const elapsed = Date.now() - progressStart;
+    progressBar.style.width = Math.min((elapsed/SLIDE_DURATION)*100,100) + '%';
+    if (elapsed >= SLIDE_DURATION) goTo((current+1)%slides.length);
+  }, 100);
+}
+
+function goTo(idx) {
+  const tabs = navTabs.querySelectorAll('.nav-tab');
+  const els = slidesWrapper.querySelectorAll('.slide');
+  tabs[current].classList.remove('active');
+  els[current].classList.remove('active');
+  current = idx;
+  tabs[current].classList.add('active');
+  els[current].classList.add('active');
+  slideCounter.textContent = `${current+1} / ${slides.length}`;
+  progressBar.style.width = '0%';
+  resetAnimations(els[current]);
+  startProgress();
+}
+
+playToggle.onclick = () => {
+  isPlaying = !isPlaying;
+  playIcon.innerHTML = isPlaying ? ICON_PAUSE : ICON_PLAY;
+  if (isPlaying) {
+    const pct = parseFloat(progressBar.style.width)||0;
+    progressStart = Date.now()-(pct/100)*SLIDE_DURATION;
+  }
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && isPlaying) { isPlaying = false; playIcon.innerHTML = ICON_PLAY; }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key==='ArrowRight'||e.key==='ArrowDown'||e.key===' ') { e.preventDefault(); goTo((current+1)%slides.length); }
+  if (e.key==='ArrowLeft'||e.key==='ArrowUp') { e.preventDefault(); goTo((current-1+slides.length)%slides.length); }
+  if (e.key==='p'||e.key==='P') playToggle.click();
+});
+
+startProgress();
+</script>
+</body>
+</html>
